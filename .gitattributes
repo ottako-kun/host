@@ -1,0 +1,13 @@
+# Treat HLS media as binary so Git never mangles it with EOL conversion.
+*.m3u8 binary
+*.ts    binary
+*.m4s   binary
+*.mp4   binary
+*.mp3   binary
+*.aac   binary
+*.fmp4  binary
+*.webvtt binary
+*.vtt   text eol=lf
+
+# Large-file safety: keep big media out of diffs.
+*.m3u8 diff=false

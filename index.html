@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>HLS Test Player</title>
+  <style>body{font-family:system-ui,margin:2rem;background:#111;color:#eee}video{max-width:90%;background:#000}</style>
+</head>
+<body>
+  <h1>HLS Test Player</h1>
+
+  <!-- Change this to the path of your playlist inside /stream -->
+  <video id="video" controls muted playsinline></video>
+
+  <!-- hls.js for browsers without native HLS (Chrome/Firefox); Safari plays natively -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    const src = new URLSearchParams(location.search).get("src") || "stream/master.m3u8";
+    const video = document.getElementById("video");
+
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      // Native HLS (Safari, iOS)
+      video.src = src;
+    } else if (Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else {
+      document.body.appendChild(new Text("HLS is not supported in this browser."));
+    }
+  </script>
+</body>
+</html>
