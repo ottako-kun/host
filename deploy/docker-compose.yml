@@ -1,0 +1,56 @@
+# Docker Compose production stack: nginx (HLS) + certbot (Let's Encrypt).
+#
+# 1. Edit HLS_DOMAIN below and the ssl_certificate paths in
+#    deploy/nginx/hls-server.conf so they match.
+# 2. Point DNS for the domain at this host.
+# 3. First run (obtains certs):
+#      docker compose -f deploy/docker-compose.yml up -d certbot-run
+# 4. Steady state:
+#      docker compose -f deploy/docker-compose.yml up -d
+services:
+  hls:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+    image: hls-host:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Serve the full repo checkout (incl. index.html player) instead of
+      # the baked-in copy, so `git pull` updates streams with no rebuild.
+      - ../:/var/www/host:ro
+      # Production server block with TLS (overrides the plain HTTP one)
+      - ./nginx/hls-server.conf:/etc/nginx/conf.d/hls.conf:ro
+      - ./nginx/hls-common.conf:/etc/nginx/snippets/hls-common.conf:ro
+      - letsencrypt:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+    environment:
+      HLS_DOMAIN: hls.example.com      # <-- CHANGE ME
+
+  # One-shot: obtain the initial certificate (docker compose run/up certbot-run)
+  certbot-run:
+    image: certbot/certbot
+    profiles: ["certbot"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+    command: >
+      certonly --webroot -w /var/www/certbot
+      -d hls.example.com --agree-tos --no-eff-email -m you@example.com
+
+  # Steady state: auto-renewal loop
+  certbot:
+    image: certbot/certbot
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+    entrypoint: >
+      /bin/sh -c 'trap exit TERM;
+      while :; do certbot renew --webroot -w /var/www/certbot; sleep 12h; done'
+    restart: unless-stopped
+
+volumes:
+  letsencrypt:
+  certbot-webroot:

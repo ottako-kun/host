@@ -10,7 +10,15 @@ stream/        put your .m3u8 playlists and segment files here
 index.html     browser test player (native HLS + hls.js fallback)
 scripts/
   serve.py         local dev server with correct HLS MIME types
-  nginx-hls.conf   production nginx config for static hosting
+  nginx-hls.conf   minimal nginx config (single server block)
+deploy/
+  nginx/hls-common.conf    shared HLS policy: MIME, cache, CORS, ranges
+  nginx/hls-server.conf    full production block: HTTPS + HSTS + CSP
+  docker/Dockerfile        nginx-based production image of this repo
+  docker/nginx.conf        plain-HTTP block for containerized deploys
+                           (TLS at your proxy/LB)
+  docker-compose.yml       compose stack: HLS server + certbot renewals
+  scripts/deploy.sh        install / update / check helper
 mime.types     MIME mapping reference for other web servers
 .gitattributes ensures Git treats media as binary (no EOL corruption)
 ```
@@ -43,12 +51,42 @@ python3 scripts/serve.py            # http://localhost:8080/index.html
 The dev server serves `.m3u8` as `application/vnd.apple.mpegurl` and `.ts`
 as `video/mp2t` — required, or players will refuse the stream.
 
-### 3. Production (nginx)
+### 3. Production
 
-Copy `scripts/nginx-hls.conf` into your nginx `conf.d/` and point `root` at
-this repo's checkout. It sets the HLS MIME types, `no-cache` on playlists,
-long-lived caching on immutable segments, and CORS so any web player can
-fetch the stream.
+#### Option A — bare nginx (Debian/Ubuntu)
+
+```bash
+sudo ./deploy/scripts/deploy.sh install hls.example.com   # copies configs, clones to /var/www/host, issues TLS via certbot, reloads nginx
+./deploy/scripts/deploy.sh check https://hls.example.com  # verify headers end-to-end
+sudo ./deploy/scripts/deploy.sh update                    # later: git pull + reload
+```
+
+Manually: copy `deploy/nginx/hls-common.conf` to `/etc/nginx/snippets/` and
+`deploy/nginx/hls-server.conf` to `/etc/nginx/conf.d/`, replace
+`hls.example.com` + cert paths, point `root` at this checkout, then
+`nginx -t && systemctl reload nginx`. The production block adds TLS
+(TLS 1.2/1.3), HTTP→HTTPS redirect, HSTS, CSP/nosniff headers, `.git`/dotfile
+denial, `no-cache` on playlists, 30-day immutable caching on segments, and
+CORS for any web player.
+
+#### Option B — Docker
+
+```bash
+# build & run standalone (TLS terminates at your reverse proxy)
+docker build -f deploy/docker/Dockerfile -t hls-host .
+docker run -d -p 8080:80 --name hls hls-host
+curl -sI http://localhost:8080/stream/master.m3u8   # check Content-Type
+
+# or full stack with Let's Encrypt: edit HLS_DOMAIN + domain in
+# deploy/docker-compose.yml and deploy/nginx/hls-server.conf, then
+docker compose -f deploy/docker-compose.yml --profile certbot run --rm certbot-run
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+The compose stack mounts the repo read-only at `/var/www/host`, so pushing
+new streams only needs a `git pull` on the server — no rebuild.
+
+#### Option C — static hosts
 
 Any static host works too (GitHub Pages, S3+CloudFront, Netlify) as long as
 it maps these extensions:
