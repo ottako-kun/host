@@ -1,176 +1,165 @@
-# host — HLS (.m3u8) media hosting
+# HLS Host
 
-Static repository for hosting HTTP Live Streaming (HLS) content: `.m3u8`
-playlists plus their `.ts` / `.m4s` segments.
+A static HTTP Live Streaming (HLS) host with an HLS test player. It publishes
+`.m3u8` playlists and media segments from `stream/` through GitHub Pages,
+nginx, or Docker.
 
-## Layout
+## Repository layout
 
+| Path | Purpose |
+|---|---|
+| `index.html` | Browser player |
+| `stream/` | Playlists and media segments |
+| `stream/manifest.js` | Generated landing-page stream catalog |
+| `scripts/serve.py` | Local server with HLS MIME types |
+| `scripts/ci-check.sh` | Playlist, catalog, and nginx validation |
+| `scripts/gen-catalog.sh` | Regenerate `stream/manifest.js` |
+| `.github/workflows/deploy.yml` | CI and production deployment |
+| `deploy/nginx/` | nginx HLS and TLS configuration |
+| `deploy/docker/` | Docker and Docker Compose deployment |
+
+## Add a stream
+
+Keep every rendition in a separate folder. Relative segment and variant paths
+make the playlist portable.
+
+```text
+stream/
+├── hypno/
+│   ├── playlist.m3u8
+│   └── segment-000000.ts
+├── concert/
+│   ├── master.m3u8
+│   ├── 720p.m3u8
+│   └── 720p-00001.ts
+└── manifest.js
 ```
-stream/        put your .m3u8 playlists and segment files here
-index.html     browser test player (native HLS + hls.js fallback)
-scripts/
-  serve.py         local dev server with correct HLS MIME types
-  nginx-hls.conf   minimal nginx config (single server block)
-deploy/
-  nginx/hls-common.conf    shared HLS policy: MIME, cache, CORS, ranges
-  nginx/hls-server.conf    full production block: HTTPS + HSTS + CSP
-  docker/Dockerfile        nginx-based production image of this repo
-  docker/nginx.conf        plain-HTTP block for containerized deploys
-                           (TLS at your proxy/LB)
-  docker-compose.yml       compose stack: HLS server + certbot renewals
-  scripts/deploy.sh        install / update / check helper
-mime.types     MIME mapping reference for other web servers
-.gitattributes ensures Git treats media as binary (no EOL corruption)
-```
 
-## Usage
+Rules:
 
-### 1. Add your files
+- Each `.m3u8` must begin with `#EXTM3U`.
+- Segment URIs and variant playlists must resolve relative to the playlist.
+- Do not store private or unlicensed media in a public repository.
+- Keep media immutable after publishing. Append to or replace playlists with
+  care.
+- For new or changed media, run `git lfs install` and track large files when
+  appropriate:
 
-Drop a master playlist and renditions into `stream/`, e.g.:
+  ```bash
+  git lfs track "*.ts" "*.m4s" "*.mp4"
+  ```
 
-```
-stream/master.m3u8
-stream/720p/index.m3u8
-stream/720p/seg-1.ts ...
-```
-
-Commit and push. Large segments: consider [Git LFS](https://git-lfs.com):
+After adding a stream, regenerate the catalog:
 
 ```bash
-git lfs install
-git lfs track "*.ts" "*.m4s" "*.mp4"
+bash scripts/gen-catalog.sh
+bash scripts/ci-check.sh
 ```
 
-### 2. Preview locally
+The catalog is generated; do not edit `stream/manifest.js` manually.
+
+## Local development
 
 ```bash
-python3 scripts/serve.py            # http://localhost:8080/index.html
+python3 scripts/serve.py
+# http://localhost:8080/
 ```
 
-The dev server serves `.m3u8` as `application/vnd.apple.mpegurl` and `.ts`
-as `video/mp2t` — required, or players will refuse the stream.
+The local server sends the MIME types required for HLS playback. Test a direct
+playlist or use the catalog UI:
 
-### 3. Production
-
-#### Option A — bare nginx (Debian/Ubuntu)
-
-```bash
-sudo ./deploy/scripts/deploy.sh install hls.example.com   # copies configs, clones to /var/www/host, issues TLS via certbot, reloads nginx
-./deploy/scripts/deploy.sh check https://hls.example.com  # verify headers end-to-end
-sudo ./deploy/scripts/deploy.sh update                    # later: git pull + reload
+```text
+http://localhost:8080/index.html?src=stream/hypno/playlist.m3u8
 ```
 
-Manually: copy `deploy/nginx/hls-common.conf` to `/etc/nginx/snippets/` and
-`deploy/nginx/hls-server.conf` to `/etc/nginx/conf.d/`, replace
-`hls.example.com` + cert paths, point `root` at this checkout, then
-`nginx -t && systemctl reload nginx`. The production block adds TLS
-(TLS 1.2/1.3), HTTP→HTTPS redirect, HSTS, CSP/nosniff headers, `.git`/dotfile
-denial, `no-cache` on playlists, 30-day immutable caching on segments, and
-CORS for any web player.
+## Production workflow
 
-#### Option B — Docker
+The production path is automated through GitHub Actions:
+
+1. A pull request or push triggers validation.
+2. Validation checks required site files, `.m3u8` headers and references,
+   generated catalog drift, HTML sanity, and nginx syntax.
+3. Only a push or dispatch on `main` creates the Pages artifact.
+4. GitHub Pages deploys that artifact to the `github-pages` environment.
+
+One-time repository setup:
+
+1. Open **Settings → Pages**.
+2. Set **Build and deployment** to **GitHub Actions**.
+3. Protect `main` with required status checks from the CI job.
+4. Optionally set a required reviewer on the `github-pages` environment.
+
+Release sequence:
 
 ```bash
-# build & run standalone (TLS terminates at your reverse proxy)
+bash scripts/gen-catalog.sh
+bash scripts/ci-check.sh
+git add stream index.html scripts README.md
+git commit -m "Add HLS stream"
+git push origin main
+```
+
+GitHub Actions then publishes:
+
+```text
+https://ottako-kun.github.io/host/
+https://ottako-kun.github.io/host/index.html?src=stream/hypno/playlist.m3u8
+https://ottako-kun.github.io/host/stream/hypno/playlist.m3u8
+```
+
+For a custom domain, configure it in **Settings → Pages**. The repository
+workflow does not replace DNS, TLS certificates, or CDN configuration.
+
+### Hosting an independent production server
+
+GitHub Pages is the default release target. Use nginx or Docker when you need
+custom HLS headers, byte-range behavior, your own domain/TLS, or a CDN.
+
+#### nginx
+
+```bash
+sudo ./deploy/scripts/deploy.sh install hls.example.com
+./deploy/scripts/deploy.sh check https://hls.example.com
+sudo ./deploy/scripts/deploy.sh update
+```
+
+The nginx target provides HTTP→HTTPS redirect, HSTS, MIME types, CORS,
+no-cache playlists, immutable segment caching, and denial of repository
+dotfiles.
+
+#### Docker
+
+```bash
 docker build -f deploy/docker/Dockerfile -t hls-host .
-docker run -d -p 8080:80 --name hls hls-host
-curl -sI http://localhost:8080/stream/master.m3u8   # check Content-Type
+docker run --rm -d -p 8080:80 --name hls hls-host
+curl -sI http://localhost:8080/stream/hypno/playlist.m3u8
 
-# or full stack with Let's Encrypt: edit HLS_DOMAIN + domain in
-# deploy/docker-compose.yml and deploy/nginx/hls-server.conf, then
-docker compose -f deploy/docker-compose.yml --profile certbot run --rm certbot-run
+# For TLS:
+# edit deploy/docker-compose.yml and deploy/nginx/hls-server.conf,
+# then set DNS and run:
+docker compose -f deploy/docker-compose.yml --profile certbot \
+  run --rm certbot-run
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-The compose stack mounts the repo read-only at `/var/www/host`, so pushing
-new streams only needs a `git pull` on the server — no rebuild.
+## Static-host requirements
 
-#### Option C — GitHub Pages (CI-verified, this repo's default)
-
-Pushing to `main` triggers `.github/workflows/deploy.yml`, which:
-
-1. **check** — runs `scripts/ci-check.sh` (playlist headers, missing segment
-   references, `nginx -t` on the production configs, player page sanity).
-2. **build + deploy** — publishes `index.html` + `stream/` to GitHub Pages.
-
-One-time setup: repository **Settings → Pages → Build and deployment →
-Source: GitHub Actions**. (The workflow itself handles everything else.)
-
-Then your streams are live at:
-
-```
-https://ottako-kun.github.io/host/index.html?src=stream/master.m3u8   # test player
-https://ottako-kun.github.io/host/stream/master.m3u8                  # playlist
-```
-
-Pages serves `.m3u8` as `application/vnd.apple.mpegurl` and `.ts` as
-`video/mp2t` automatically and supports byte ranges — Safari plays it
-natively, other browsers via the bundled hls.js player.
-
-##### Hosting multiple streams
-
-Yes — one site can host as many streams as you like. Give **each stream its
-own folder** under `stream/`:
-
-```
-stream/
-├── master.m3u8            # demo / single file
-├── seg-1.ts
-├── concert-live/          # ← stream #1: multi-bitrate (recommended layout)
-│   ├── master.m3u8        #    lists variants via #EXT-X-STREAM-INF
-│   ├── 720p.m3u8
-│   ├── 720p-001.ts ...
-│   ├── 1080p.m3u8
-│   └── 1080p-001.ts ...
-└── podcast-ep12/           # ← stream #2: simple single-rendition VOD
-    ├── playlist.m3u8       #    (any filename; just keep it in its own dir)
-    ├── ep12-001.ts
-    └── subtitles-en.vtt    # optional captions, referenced from the playlist
-```
-
-Rules of thumb:
-
-- **Keep each encode in its own directory.** ffmpeg/hls.js resolve segment
-  URIs relative to the playlist, so per-stream folders never collide and you
-  can upload a whole output directory with one `cp -r`.
-- Any `.m3u8` anywhere under `stream/` is validated by CI (every referenced
-  segment must exist) and every top-level playlist is auto-listed on the
-  landing page. The catalog `stream/manifest.js` is generated by
-  `bash scripts/gen-catalog.sh` — run it before committing (CI also rebuilds
-  it at deploy time and warns if yours was stale).
-- Direct links always work even without the catalog:
-  `https://ottako-kun.github.io/host/index.html?src=stream/concert-live/master.m3u8`
-- Watch GitHub's soft limits for Pages: repos ≤ ~1 GB and individual files
-  ≤ 100 MB. Many long videos will hit these quickly — for larger libraries
-  use the nginx/Docker option above, or S3+CloudFront.
-
-Other static hosts (S3+CloudFront, Netlify) work too as long as they map
-these extensions:
+Every production host must map these extensions correctly:
 
 | Extension | Content-Type |
-|-----------|------------------------------|
+|---|---|
 | `.m3u8` | `application/vnd.apple.mpegurl` |
-| `.ts`   | `video/mp2t` |
-| `.m4s`  | `video/iso.segment` |
-| `.vtt`  | `text/vtt` |
+| `.ts` | `video/mp2t` |
+| `.m4s` | `video/iso.segment` |
+| `.m4a` / `.fmp4` | `audio/mp4` or `video/mp4` |
+| `.vtt` / `.srt` | `text/vtt` / `application/x-subrip` |
 
-### 4. Test playback
+HLS delivery also needs successful HTTP range requests. Verify both a playlist
+and a segment:
 
 ```bash
-ffplay http://<host>/stream/master.m3u8
+curl -I https://hls.example.com/stream/hypno/playlist.m3u8
+curl -I -H 'Range: bytes=0-99' \
+  https://hls.example.com/stream/hypno/segment-000000.ts
+ffplay https://hls.example.com/stream/hypno/playlist.m3u8
 ```
-
-or open `http://<host>/index.html?src=stream/master.m3u8` in a browser.
-
-## Notes
-
-- Playlists must be served **relative** to their segments (default ffmpeg
-  output does this automatically with `-hls_base_url` left unset).
-- Segments are immutable once written; playlists are not — keep them out of
-  aggressive CDN caches.
-- GitHub raw/Pages URLs work for quick tests via
-  `https://raw.githubusercontent.com/<user>/host/main/stream/master.m3u8`
-  but raw.githubusercontent sends `text/plain`; use a proper server or
-  jsDelivr (`https://cdn.jsdelivr.net/gh/<user>/host@main/stream/master.m3u8`)
-  for real players.

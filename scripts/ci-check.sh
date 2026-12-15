@@ -7,9 +7,24 @@ err() { echo "  ✗ $*"; fail=1; }
 ok()  { echo "  ✓ $*"; }
 
 echo "== Repository structure =="
-for f in index.html .gitattributes stream/master.m3u8; do
+for f in index.html .gitattributes; do
   [ -f "$f" ] && ok "$f exists" || err "$f missing"
 done
+
+echo "== Generated catalog =="
+if [ -f stream/manifest.js ]; then
+  catalog_before=$(mktemp)
+  cp stream/manifest.js "$catalog_before"
+  bash scripts/gen-catalog.sh >/dev/null
+  if cmp -s "$catalog_before" stream/manifest.js; then
+    ok "stream/manifest.js is generated and current"
+  else
+    err "stream/manifest.js is stale; run bash scripts/gen-catalog.sh"
+  fi
+  rm -f "$catalog_before"
+else
+  err "stream/manifest.js missing; run bash scripts/gen-catalog.sh"
+fi
 
 echo "== Playlist validation (stream/) =="
 playlists=$(find stream -name '*.m3u8' -type f)
