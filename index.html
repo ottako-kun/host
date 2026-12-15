@@ -2,31 +2,68 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>HLS Test Player</title>
-  <style>body{font-family:system-ui,margin:2rem;background:#111;color:#eee}video{max-width:90%;background:#000}</style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HLS Streams</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
+    main{max-width:960px;margin:0 auto;padding:2rem}
+    h1{font-size:1.4rem}
+    video{width:100%;background:#000;border-radius:8px}
+    ul.streams{list-style:none;padding:0;display:grid;gap:.5rem;margin-top:1.5rem}
+    ul.streams li a{display:block;padding:.75rem 1rem;background:#1c1c1e;border-radius:8px;
+      color:#7db4ff;text-decoration:none;font-family:ui-monospace,monospace}
+    ul.streams li a:hover{background:#26262a}
+    .now{color:#888;font-size:.85rem;margin-top:.5rem;font-family:ui-monospace,monospace}
+    .empty{color:#888}
+  </style>
 </head>
 <body>
+<main>
   <h1>HLS Test Player</h1>
-
-  <!-- Change this to the path of your playlist inside /stream -->
   <video id="video" controls muted playsinline></video>
+  <p class="now" id="now"></p>
+
+  <!-- Stream catalog: generated at build time by scripts/gen-catalog.sh -->
+  <ul class="streams" id="streams"></ul>
+  <script src="stream/manifest.js"></script>
 
   <!-- hls.js for browsers without native HLS (Chrome/Firefox); Safari plays natively -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <script>
-    const src = new URLSearchParams(location.search).get("src") || "stream/master.m3u8";
-    const video = document.getElementById("video");
+    const list = document.getElementById("streams");
+    const streams = (window.HLS_STREAMS || []);
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      // Native HLS (Safari, iOS)
-      video.src = src;
-    } else if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(src);
-      hls.attachMedia(video);
+    if (!streams.length) {
+      list.innerHTML = '<li class="empty">No streams found under <code>stream/</code>. ' +
+        'Add an <code>.m3u8</code> file and push.</li>';
     } else {
-      document.body.appendChild(new Text("HLS is not supported in this browser."));
+      for (const s of streams) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = location.pathname + "?src=" + encodeURIComponent(s);
+        a.textContent = s;
+        li.appendChild(a);
+        list.appendChild(li);
+      }
+    }
+
+    // Play ?src=<playlist>, or fall back to the first stream in the catalog
+    const src = new URLSearchParams(location.search).get("src") || streams[0];
+    const video = document.getElementById("video");
+    document.getElementById("now").textContent = src ? "Now playing: " + src : "";
+
+    if (src) {
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = src;                        // Safari / iOS native HLS
+      } else if (window.Hls && Hls.isSupported()) {
+        const hls = new Hls();                  // Chrome / Firefox via hls.js
+        hls.loadSource(src);
+        hls.attachMedia(video);
+      } else {
+        document.body.appendChild(new Text("HLS is not supported in this browser."));
+      }
     }
   </script>
+</main>
 </body>
 </html>

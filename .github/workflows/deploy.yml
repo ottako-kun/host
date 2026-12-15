@@ -41,6 +41,17 @@ jobs:
           mkdir -p _site
           cp index.html _site/
           cp -r stream _site/stream
+          # Rebuild the stream catalog so every folder under stream/ shows up
+          bash scripts/gen-catalog.sh _site/stream
+
+      - name: Verify manifest matches repo (drift check)
+        run: |
+          bash scripts/gen-catalog.sh stream >/dev/null
+          if ! git diff --quiet -- stream/manifest.js; then
+            echo "::warning::stream/manifest.js was out of date; CI regenerated it."
+            echo "Tip: run 'bash scripts/gen-catalog.sh' before committing."
+            git checkout -- stream/manifest.js 2>/dev/null || true
+          fi
 
       - uses: actions/configure-pages@v5
 
