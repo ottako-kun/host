@@ -43,9 +43,13 @@ echo "== nginx configuration syntax =="
 if command -v nginx >/dev/null 2>&1; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/logs"
   cat > "$tmp/nginx.conf" <<EOF
+pid $tmp/nginx.pid;
+error_log $tmp/logs/error.log;
 events {}
 http {
+  access_log $tmp/logs/access.log;
   server {
     listen 8443;
     root $(pwd);
