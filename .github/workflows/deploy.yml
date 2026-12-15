@@ -1,4 +1,4 @@
-name: CI + GitHub Pages
+name: HLS CI + Production Deploy
 
 on:
   push:
@@ -8,11 +8,9 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: hls-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -29,10 +27,14 @@ jobs:
         run: bash scripts/ci-check.sh
 
   build:
-    name: Build Pages site
+    name: Build production Pages artifact
     needs: check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -43,15 +45,6 @@ jobs:
           cp -r stream _site/stream
           # Rebuild the stream catalog so every folder under stream/ shows up
           bash scripts/gen-catalog.sh _site/stream
-
-      - name: Verify manifest matches repo (drift check)
-        run: |
-          bash scripts/gen-catalog.sh stream >/dev/null
-          if ! git diff --quiet -- stream/manifest.js; then
-            echo "::warning::stream/manifest.js was out of date; CI regenerated it."
-            echo "Tip: run 'bash scripts/gen-catalog.sh' before committing."
-            git checkout -- stream/manifest.js 2>/dev/null || true
-          fi
 
       - uses: actions/configure-pages@v5
 
@@ -64,6 +57,9 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.output.outputs.page_url }}
