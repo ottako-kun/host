@@ -1,0 +1,61 @@
+name: CI + GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Validate HLS & configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nginx (for config syntax check)
+        run: sudo apt-get update && sudo apt-get install -y nginx
+
+      - name: Run repo checks
+        run: bash scripts/ci-check.sh
+
+  build:
+    name: Build Pages site
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble _site
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r stream _site/stream
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.output.outputs.page_url }}
+    steps:
+      - id: output
+        uses: actions/deploy-pages@v4

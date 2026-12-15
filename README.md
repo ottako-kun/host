@@ -86,10 +86,30 @@ docker compose -f deploy/docker-compose.yml up -d
 The compose stack mounts the repo read-only at `/var/www/host`, so pushing
 new streams only needs a `git pull` on the server — no rebuild.
 
-#### Option C — static hosts
+#### Option C — GitHub Pages (CI-verified, this repo's default)
 
-Any static host works too (GitHub Pages, S3+CloudFront, Netlify) as long as
-it maps these extensions:
+Pushing to `main` triggers `.github/workflows/deploy.yml`, which:
+
+1. **check** — runs `scripts/ci-check.sh` (playlist headers, missing segment
+   references, `nginx -t` on the production configs, player page sanity).
+2. **build + deploy** — publishes `index.html` + `stream/` to GitHub Pages.
+
+One-time setup: repository **Settings → Pages → Build and deployment →
+Source: GitHub Actions**. (The workflow itself handles everything else.)
+
+Then your streams are live at:
+
+```
+https://ottako-kun.github.io/host/index.html?src=stream/master.m3u8   # test player
+https://ottako-kun.github.io/host/stream/master.m3u8                  # playlist
+```
+
+Pages serves `.m3u8` as `application/vnd.apple.mpegurl` and `.ts` as
+`video/mp2t` automatically and supports byte ranges — Safari plays it
+natively, other browsers via the bundled hls.js player.
+
+Other static hosts (S3+CloudFront, Netlify) work too as long as they map
+these extensions:
 
 | Extension | Content-Type |
 |-----------|------------------------------|
