@@ -3,5 +3,4 @@
 window.HLS_STREAMS = [
   "stream/hypno/playlist.m3u8",
   "stream/master.m3u8",
-  "stream/teenikini/live.m3u8",
 ];
