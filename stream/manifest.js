@@ -2,5 +2,6 @@
 // Regenerate locally with: bash scripts/gen-catalog.sh
 window.HLS_STREAMS = [
   "stream/pikachu.m3u8",
+  "stream/x/sissy/animated/playlist.m3u8",
   "stream/x/sissy/hypno/playlist.m3u8",
 ];
