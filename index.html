@@ -52,6 +52,47 @@
     ul.streams li a:hover,
     ul.streams li a:focus-visible{background:#26262a}
     ul.streams li a:focus-visible{outline:2px solid #7db4ff;outline-offset:2px}
+    .catalog-controls{
+      display:grid;
+      gap:.75rem;
+      margin-top:1.5rem;
+    }
+    .catalog-controls[hidden]{display:none}
+    .search-label{font-size:.9rem;font-weight:600}
+    .catalog-controls input[type="search"]{
+      width:100%;
+      min-height:44px;
+      padding:.65rem .75rem;
+      border:1px solid #444;
+      border-radius:8px;
+      background:#1c1c1e;
+      color:#eee;
+      font:inherit;
+    }
+    .catalog-controls input[type="search"]:focus-visible,
+    .catalog-controls button:focus-visible{
+      outline:2px solid #7db4ff;
+      outline-offset:2px;
+    }
+    .catalog-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+    .catalog-controls button{
+      min-height:40px;
+      padding:.5rem .75rem;
+      border:1px solid #444;
+      border-radius:8px;
+      background:#26262a;
+      color:#eee;
+      font:inherit;
+      cursor:pointer;
+    }
+    .catalog-controls button:hover:not(:disabled){background:#333338}
+    .catalog-controls button:disabled{opacity:.5;cursor:not-allowed}
+    .stream-item{display:flex;align-items:center;gap:.75rem}
+    .stream-item input{width:1.1rem;height:1.1rem;flex:none;accent-color:#7db4ff}
+    .stream-item a{flex:1;min-width:0}
+    .catalog-status,.action-status{margin:0;color:#888;font-size:.85rem}
+    .action-status:empty{display:none}
+    ul.streams li[hidden]{display:none}
     .now{
       color:#888;
       font-size:.85rem;
@@ -64,6 +105,7 @@
     @media (max-width:640px){
       main{padding:.75rem}
       .player-shell{border-radius:6px}
+      .catalog-controls{margin-top:1rem}
       ul.streams{gap:.5rem;margin-top:1rem}
       ul.streams li a{padding:.65rem .75rem}
     }
@@ -88,6 +130,19 @@
   </div>
   <p class="now" id="now"></p>
 
+  <section class="catalog-controls" id="catalog-controls" aria-label="Stream catalog controls" hidden>
+    <label class="search-label" for="stream-search">Search streams</label>
+    <input id="stream-search" type="search" placeholder="Filter by stream path">
+    <div class="catalog-actions">
+      <button id="select-visible" type="button">Select visible</button>
+      <button id="clear-selection" type="button">Unselect all</button>
+      <button id="copy-selected" type="button" disabled>Copy URLs</button>
+      <button id="download-selected" type="button" disabled>Download M3U</button>
+    </div>
+    <p class="catalog-status" id="catalog-status" aria-live="polite"></p>
+    <p class="action-status" id="action-status" role="status" aria-live="polite"></p>
+  </section>
+
   <!-- Stream catalog: generated at build time by scripts/gen-catalog.sh -->
   <ul class="streams" id="streams"></ul>
   <script src="stream/manifest.js"></script>
@@ -97,20 +152,124 @@
   <script>
     const list = document.getElementById("streams");
     const streams = (window.HLS_STREAMS || []);
+    const controls = document.getElementById("catalog-controls");
+    const search = document.getElementById("stream-search");
+    const selectVisibleButton = document.getElementById("select-visible");
+    const clearSelectionButton = document.getElementById("clear-selection");
+    const copySelectedButton = document.getElementById("copy-selected");
+    const downloadSelectedButton = document.getElementById("download-selected");
+    const catalogStatus = document.getElementById("catalog-status");
+    const actionStatus = document.getElementById("action-status");
+    const selected = new Set();
+    const streamItems = [];
 
     if (!streams.length) {
-      list.innerHTML = '<li class="empty">No streams found under <code>stream/</code>. ' +
-        'Add an <code>.m3u8</code> file and push.</li>';
+      const empty = document.createElement("li");
+      empty.className = "empty";
+      empty.textContent = "No streams found under stream/. Add an .m3u8 file and push.";
+      list.appendChild(empty);
     } else {
+      controls.hidden = false;
       for (const s of streams) {
         const li = document.createElement("li");
+        const row = document.createElement("div");
+        const checkbox = document.createElement("input");
         const a = document.createElement("a");
+
+        row.className = "stream-item";
+        checkbox.type = "checkbox";
+        checkbox.value = s;
+        checkbox.setAttribute("aria-label", "Select " + s);
         a.href = location.pathname + "?src=" + encodeURIComponent(s);
         a.textContent = s;
-        li.appendChild(a);
+        row.append(checkbox, a);
+        li.appendChild(row);
         list.appendChild(li);
+        streamItems.push({ stream: s, item: li, checkbox });
       }
     }
+
+    function updateCatalog() {
+      const query = search.value.trim().toLowerCase();
+      let visibleCount = 0;
+
+      for (const { stream, item } of streamItems) {
+        item.hidden = !stream.toLowerCase().includes(query);
+        if (!item.hidden) visibleCount++;
+      }
+
+      selectVisibleButton.disabled = visibleCount === 0;
+      clearSelectionButton.disabled = selected.size === 0;
+      copySelectedButton.disabled = selected.size === 0;
+      downloadSelectedButton.disabled = selected.size === 0;
+
+      const summary = `${selected.size} selected | ${visibleCount} of ${streams.length} streams shown`;
+      catalogStatus.textContent = visibleCount === 0
+        ? `${summary}. No streams match your search.`
+        : summary;
+    }
+
+    function getSelectedUrls() {
+      return streams
+        .filter((stream) => selected.has(stream))
+        .map((stream) => new URL(stream, document.baseURI).href);
+    }
+
+    search.addEventListener("input", updateCatalog);
+
+    list.addEventListener("change", (event) => {
+      const checkbox = event.target;
+      if (!(checkbox instanceof HTMLInputElement) || checkbox.type !== "checkbox") return;
+      if (checkbox.checked) selected.add(checkbox.value);
+      else selected.delete(checkbox.value);
+      actionStatus.textContent = "";
+      updateCatalog();
+    });
+
+    selectVisibleButton.addEventListener("click", () => {
+      for (const { stream, item, checkbox } of streamItems) {
+        if (!item.hidden) {
+          checkbox.checked = true;
+          selected.add(stream);
+        }
+      }
+      actionStatus.textContent = "";
+      updateCatalog();
+    });
+
+    clearSelectionButton.addEventListener("click", () => {
+      selected.clear();
+      for (const { checkbox } of streamItems) checkbox.checked = false;
+      actionStatus.textContent = "";
+      updateCatalog();
+    });
+
+    copySelectedButton.addEventListener("click", async () => {
+      const urls = getSelectedUrls();
+      try {
+        await navigator.clipboard.writeText(urls.join("\n"));
+        actionStatus.textContent = `Copied ${urls.length} stream URL${urls.length === 1 ? "" : "s"}.`;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        actionStatus.textContent = `Could not copy stream URLs: ${reason}`;
+      }
+    });
+
+    downloadSelectedButton.addEventListener("click", () => {
+      const urls = getSelectedUrls();
+      const playlist = `#EXTM3U\n${urls.join("\n")}\n`;
+      const downloadUrl = URL.createObjectURL(
+        new Blob([playlist], { type: "application/vnd.apple.mpegurl" })
+      );
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "hls-streams.m3u";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+      actionStatus.textContent = `Downloaded an M3U playlist with ${urls.length} stream${urls.length === 1 ? "" : "s"}.`;
+    });
+
+    if (streams.length) updateCatalog();
 
     // Play ?src=<playlist>, or fall back to the first stream in the catalog
     const src = new URLSearchParams(location.search).get("src") || streams[0];
