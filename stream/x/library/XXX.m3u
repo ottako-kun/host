@@ -1,7 +1,7 @@
 #EXTM3U
 #EXTINF:-1 tvg-name="Pikachu" tvg-logo=https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQYWwR4Wi_cbBZWVzDkG03LAImrib0AUriRIZ7MAYV_FOJXurSDd5saBOE&s=10" group-title="XXX" media-type="video",Pikachu
 https://ottako-kun.github.io/host/stream/pikachu.m3u8
-#EXTINF:-1 tvg-name="Dance" tvg-logo=https://img.magnific.com/free-vector/licking-lips-neon-sign_1262-21356.jpg" group-title="XXX" media-type="video",Dance
+#EXTINF:-1 tvg-name="Dance" tvg-logo=https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_jjYvCWuhInzN1xQqRAdxs2jGZUaiA2K0XvMrrwNS4g&s=10" group-title="XXX" media-type="video",Dance
 https://ottako-kun.github.io/host/stream/x/dance/index.m3u8
 #EXTINF:-1 tvg-name="Animated" tvg-logo=https://st2.depositphotos.com/4359377/8503/v/450/depositphotos_85032724-stock-illustration-sex-logo-xxx-vector.jpg" group-title="XXX" media-type="video",Animated
 https://ottako-kun.github.io/host/stream/x/sissy/animated/playlist.m3u8
